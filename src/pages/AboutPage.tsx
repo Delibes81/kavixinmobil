@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Users, Award, Target, MapPin, Phone, Mail } from 'lucide-react';
+import { Users, Award, Target, MapPin, Phone, Mail, CircleCheck } from 'lucide-react';
 import FadeInSection from '../components/ui/FadeInSection';
 import Seo from '../seo/Seo';
 import { SITE_URL } from '../seo/siteUrl';
@@ -64,8 +64,8 @@ const AboutPage: React.FC = () => {
 
         {/* Mission, Vision & Values */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-16">
-          <FadeInSection delay={100}>
-            <div className="bg-white p-8 rounded-lg shadow-md">
+          <FadeInSection delay={100} className="h-full">
+            <div className="bg-white p-8 rounded-lg shadow-md h-full">
               <div className="w-14 h-14 flex items-center justify-center rounded-full bg-primary-100 text-primary-600 mb-4">
                 <Target className="h-7 w-7" />
               </div>
@@ -78,8 +78,8 @@ const AboutPage: React.FC = () => {
             </div>
           </FadeInSection>
           
-          <FadeInSection delay={200}>
-            <div className="bg-white p-8 rounded-lg shadow-md">
+          <FadeInSection delay={200} className="h-full">
+            <div className="bg-white p-8 rounded-lg shadow-md h-full">
               <div className="w-14 h-14 flex items-center justify-center rounded-full bg-primary-100 text-primary-600 mb-4">
                 <Award className="h-7 w-7" />
               </div>
@@ -92,19 +92,26 @@ const AboutPage: React.FC = () => {
             </div>
           </FadeInSection>
           
-          <FadeInSection delay={300}>
-            <div className="bg-white p-8 rounded-lg shadow-md">
+          <FadeInSection delay={300} className="h-full">
+            <div className="bg-white p-8 rounded-lg shadow-md h-full">
               <div className="w-14 h-14 flex items-center justify-center rounded-full bg-primary-100 text-primary-600 mb-4">
                 <Users className="h-7 w-7" />
               </div>
               <h3 className="text-xl font-semibold mb-3">Valores</h3>
-              <ul className="text-neutral-700 space-y-2">
-                <li>• Integridad y ética profesional</li>
-                <li>• Excelencia en el servicio</li>
-                <li>• Compromiso con el cliente</li>
-                <li>• Transparencia en cada operación</li>
-                <li>• Innovación constante</li>
-                <li>• Trabajo en equipo</li>
+              <ul className="text-neutral-700 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-x-6 gap-y-2">
+                {[
+                  'Integridad y ética profesional',
+                  'Excelencia en el servicio',
+                  'Compromiso con el cliente',
+                  'Transparencia en cada operación',
+                  'Innovación constante',
+                  'Trabajo en equipo',
+                ].map((valor) => (
+                  <li key={valor} className="flex items-start gap-2">
+                    <CircleCheck className="h-5 w-5 text-primary-600 shrink-0 mt-0.5" />
+                    <span>{valor}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           </FadeInSection>
