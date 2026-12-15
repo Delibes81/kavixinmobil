@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import Slider from '../../lib/slick';
+import 'slick-carousel/slick/slick.css';
+import 'slick-carousel/slick/slick-theme.css';
 import PropertyCard from '../properties/PropertyCard';
 import FadeInSection from '../ui/FadeInSection';
 import LoadingSpinner from '../ui/LoadingSpinner';
@@ -8,10 +11,31 @@ import { useProperties } from '../../hooks/useProperties';
 
 const FeaturedProperties: React.FC = () => {
   const { properties, loading } = useProperties();
-  
-  // Get 3 featured properties (destacado = true) or first 3 if none are featured
-  const featuredProperties = properties.filter(p => p.destacado).slice(0, 3);
-  const displayProperties = featuredProperties.length > 0 ? featuredProperties : properties.slice(0, 3);
+  const [sliderRef, setSliderRef] = useState<Slider | null>(null);
+
+  // Carrusel con todas las propiedades disponibles: primero las destacadas y
+  // después el resto, ambas en el orden del hook (más recientes primero).
+  const available = properties.filter(p => p.disponible !== false);
+  const displayProperties = [
+    ...available.filter(p => p.destacado),
+    ...available.filter(p => !p.destacado),
+  ].slice(0, 12);
+  const canRotate = displayProperties.length > 3;
+
+  const settings = {
+    dots: true,
+    infinite: canRotate,
+    speed: 600,
+    slidesToShow: 3,
+    slidesToScroll: 1,
+    autoplay: canRotate,
+    autoplaySpeed: 5000,
+    pauseOnHover: true,
+    responsive: [
+      { breakpoint: 1024, settings: { slidesToShow: 2, slidesToScroll: 1, infinite: displayProperties.length > 2, autoplay: displayProperties.length > 2 } },
+      { breakpoint: 768, settings: { slidesToShow: 1, slidesToScroll: 1, infinite: displayProperties.length > 1, autoplay: displayProperties.length > 1 } },
+    ],
+  };
 
   if (loading) {
     return (
@@ -47,15 +71,38 @@ const FeaturedProperties: React.FC = () => {
           </div>
         </FadeInSection>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {displayProperties.map((property, index) => (
-            <FadeInSection key={property.id} delay={index * 200}>
-              <div className="property-card">
-                <PropertyCard property={property} />
-              </div>
-            </FadeInSection>
-          ))}
-        </div>
+        <FadeInSection>
+          <div className="featured-slider relative -mx-4">
+            <Slider ref={setSliderRef} {...settings}>
+              {displayProperties.map((property) => (
+                <div key={property.id} className="px-4 pt-3 pb-6 h-full">
+                  <div className="property-card h-full">
+                    <PropertyCard property={property} />
+                  </div>
+                </div>
+              ))}
+            </Slider>
+
+            {canRotate && (
+              <>
+                <button
+                  onClick={() => sliderRef?.slickPrev()}
+                  className="absolute top-1/2 left-0 -translate-y-1/2 -translate-x-1 z-10 bg-white rounded-full p-2 shadow-md hover:bg-neutral-100 focus:outline-hidden hidden lg:block"
+                  aria-label="Propiedad anterior"
+                >
+                  <ChevronLeft className="h-6 w-6 text-primary-600" />
+                </button>
+                <button
+                  onClick={() => sliderRef?.slickNext()}
+                  className="absolute top-1/2 right-0 -translate-y-1/2 translate-x-1 z-10 bg-white rounded-full p-2 shadow-md hover:bg-neutral-100 focus:outline-hidden hidden lg:block"
+                  aria-label="Siguiente propiedad"
+                >
+                  <ChevronRight className="h-6 w-6 text-primary-600" />
+                </button>
+              </>
+            )}
+          </div>
+        </FadeInSection>
       </div>
     </section>
   );

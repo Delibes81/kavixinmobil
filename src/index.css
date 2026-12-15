@@ -661,3 +661,16 @@ header[class*="fixed"] {
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
   }
 }
+/* Carrusel de propiedades destacadas: tarjetas con la misma altura */
+.featured-slider .slick-track {
+  display: flex;
+}
+.featured-slider .slick-slide {
+  height: inherit;
+}
+.featured-slider .slick-slide > div {
+  height: 100%;
+}
+.featured-slider .slick-dots {
+  bottom: -32px;
+}
