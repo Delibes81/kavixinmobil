@@ -7,9 +7,9 @@ import LoadingSpinner from '../ui/LoadingSpinner';
 import { useProperties } from '../../hooks/useProperties';
 import type { Property } from '../../types';
 
-const INTERVAL_MS = 6500; // tiempo entre cambios
-const STAGGER_MS = 450; // separación entre el cambio de una tarjeta y la siguiente
-const FADE_MS = 1150; // salida + entrada (igual que .nh-xfade-*)
+const INTERVAL_MS = 6000; // tiempo que se muestra cada grupo
+const STAGGER_MS = 260; // separación entre el cambio de una tarjeta y la siguiente
+const REVEAL_MS = 1400; // duración de la revelación (igual que .nh-reveal)
 const MAX_ITEMS = 12;
 
 /** Tarjetas visibles según el ancho: 3 escritorio, 2 tablet, 1 celular. */
@@ -50,6 +50,19 @@ function shuffle<T>(arr: T[]): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+/** Descarga y decodifica las fotos antes de mostrarlas (máximo 4 s). */
+function preload(props: Property[]): Promise<void> {
+  const loads = props.map((p) => {
+    const src = p.imagenes?.[0];
+    if (!src) return Promise.resolve();
+    const img = new Image();
+    img.src = src;
+    return img.decode().catch(() => undefined);
+  });
+  const timeout = new Promise<void>((resolve) => window.setTimeout(resolve, 4000));
+  return Promise.race([Promise.all(loads).then(() => undefined), timeout]);
 }
 
 type Slot = { current: Property; previous: Property | null; version: number };
@@ -108,9 +121,7 @@ const FeaturedProperties: React.FC = () => {
   useEffect(() => {
     if (!canRotate || !slots.length) return;
     upcoming.current = pickNext(items, slots.map((s) => s.current), slots.length);
-    upcoming.current.forEach((p) => {
-      if (p.imagenes?.[0]) new Image().src = p.imagenes[0];
-    });
+    void preload(upcoming.current);
     // Solo cuando cambia el contenido en pantalla.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRotate, items, slots.map((s) => s.current.id).join()]);
@@ -120,10 +131,13 @@ const FeaturedProperties: React.FC = () => {
   // Cambio automático: cada tarjeta se reemplaza en orden aleatorio, una tras otra.
   useEffect(() => {
     if (!canRotate || paused || !slots.length) return;
-    const tick = window.setTimeout(() => {
+    let cancelled = false;
+    const tick = window.setTimeout(async () => {
       const next = upcoming.current.length === slots.length
         ? upcoming.current
         : pickNext(items, slots.map((s) => s.current), slots.length);
+      await preload(next);
+      if (cancelled) return;
       shuffle(slots.map((_, i) => i)).forEach((slotIndex, order) => {
         const t = window.setTimeout(() => {
           setSlots((prev) =>
@@ -133,13 +147,16 @@ const FeaturedProperties: React.FC = () => {
           );
           const clear = window.setTimeout(() => {
             setSlots((prev) => prev.map((s, i) => (i === slotIndex ? { ...s, previous: null } : s)));
-          }, FADE_MS + 50);
+          }, REVEAL_MS + 80);
           timers.current.push(clear);
         }, order * STAGGER_MS);
         timers.current.push(t);
       });
     }, INTERVAL_MS);
-    return () => window.clearTimeout(tick);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(tick);
+    };
     // Reinicia el ciclo cuando termina un cambio completo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRotate, paused, slots.map((s) => s.version).join(), items]);
@@ -190,20 +207,15 @@ const FeaturedProperties: React.FC = () => {
               // Ambas tarjetas ocupan la misma celda para que el cambio sea un fundido cruzado sin saltos.
               <div key={i} className="grid grid-cols-1 min-w-0 h-full [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:min-w-0">
                 {slot.previous && (
-                  <div
-                    key={`out-${slot.version}`}
-                    className="property-card h-full nh-xfade-out pointer-events-none"
-                    aria-hidden="true"
-                    inert
-                  >
-                    <PropertyCard property={slot.previous} />
+                  <div key={`old-${slot.version}`} className="property-card h-full pointer-events-none nh-leaving" aria-hidden="true" inert>
+                    <PropertyCard property={slot.previous} eagerImage />
                   </div>
                 )}
                 <div
-                  key={`in-${slot.version}`}
-                  className={`property-card h-full relative ${slot.version > 0 ? 'nh-xfade-in' : ''}`}
+                  key={`card-${slot.version}`}
+                  className={`property-card h-full relative ${slot.version > 0 ? 'nh-reveal' : ''}`}
                 >
-                  <PropertyCard property={slot.current} />
+                  <PropertyCard property={slot.current} eagerImage={slot.version > 0} />
                 </div>
               </div>
             ))}

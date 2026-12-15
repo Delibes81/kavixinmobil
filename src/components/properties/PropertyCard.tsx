@@ -6,9 +6,11 @@ import LazyImage from '../ui/LazyImage';
 
 interface PropertyCardProps {
   property: Property;
+  /** La foto principal ya está precargada (p. ej. en el carrusel del inicio). */
+  eagerImage?: boolean;
 }
 
-const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
+const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = false }) => {
   // Format price to Mexican Pesos
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('es-MX', {
@@ -36,6 +38,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property }) => {
           <LazyImage
             src={property.imagenes[0]}
             alt={property.titulo}
+            eager={eagerImage}
             className="w-full h-full group-hover:scale-110 transition-transform duration-700"
           />
           <div className="absolute inset-0 bg-linear-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
