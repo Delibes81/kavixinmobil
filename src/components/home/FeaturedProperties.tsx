@@ -1,17 +1,18 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import PropertyCard from '../properties/PropertyCard';
 import FadeInSection from '../ui/FadeInSection';
 import LoadingSpinner from '../ui/LoadingSpinner';
 import { useProperties } from '../../hooks/useProperties';
+import type { Property } from '../../types';
 
-const AUTOPLAY_MS = 7000; // tiempo que se muestra cada grupo de tarjetas
-const EXIT_MS = 380; // duración de la salida (debe coincidir con .nh-card-out)
-const STAGGER_MS = 110; // desfase entre tarjetas al entrar/salir
+const INTERVAL_MS = 6500; // tiempo entre cambios
+const STAGGER_MS = 450; // separación entre el cambio de una tarjeta y la siguiente
+const FADE_MS = 1150; // salida + entrada (igual que .nh-xfade-*)
 const MAX_ITEMS = 12;
 
-/** Tarjetas por página según el ancho: 3 escritorio, 2 tablet, 1 celular. */
+/** Tarjetas visibles según el ancho: 3 escritorio, 2 tablet, 1 celular. */
 function usePerPage() {
   const get = () => {
     if (typeof window === 'undefined') return 3;
@@ -42,6 +43,25 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+type Slot = { current: Property; previous: Property | null; version: number };
+
+/** Elige al azar propiedades que no estén en pantalla (si alcanzan). */
+function pickNext(items: Property[], onScreen: Property[], count: number): Property[] {
+  const shown = new Set(onScreen.map((p) => p.id));
+  const fresh = shuffle(items.filter((p) => !shown.has(p.id)));
+  if (fresh.length >= count) return fresh.slice(0, count);
+  return [...fresh, ...shuffle(items.filter((p) => shown.has(p.id)))].slice(0, count);
+}
+
 const FeaturedProperties: React.FC = () => {
   const { properties, loading } = useProperties();
   const perPage = usePerPage();
@@ -53,30 +73,26 @@ const FeaturedProperties: React.FC = () => {
     return [...available.filter((p) => p.destacado), ...available.filter((p) => !p.destacado)].slice(0, MAX_ITEMS);
   }, [properties]);
 
-  const pageCount = Math.max(1, Math.ceil(items.length / perPage));
-  const canRotate = pageCount > 1;
+  const count = Math.min(perPage, items.length);
+  const canRotate = items.length > count && !reducedMotion;
 
-  const [page, setPage] = useState(0);
-  const [leaving, setLeaving] = useState(false);
+  const [slots, setSlots] = useState<Slot[]>([]);
   const [hovered, setHovered] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const [userPaused, setUserPaused] = useState(false);
   const [inView, setInView] = useState(false);
   const [tabVisible, setTabVisible] = useState(true);
-  const sectionRef = useRef<HTMLDivElement>(null);
-  const exitTimer = useRef<number>(undefined);
-  const touchStartX = useRef<number | null>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  const upcoming = useRef<Property[]>([]);
 
-  // Al cambiar el número de tarjetas por página, mantenerse dentro del rango.
+  // Arranque: las primeras (destacadas) en orden.
   useEffect(() => {
-    setPage((p) => (p >= pageCount ? 0 : p));
-  }, [pageCount]);
+    setSlots(items.slice(0, count).map((p) => ({ current: p, previous: null, version: 0 })));
+  }, [items, count]);
 
-  // Solo rota cuando la sección está en pantalla y la pestaña visible.
   useEffect(() => {
-    const el = sectionRef.current;
+    const el = regionRef.current;
     if (!el) return;
-    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.25 });
+    const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.2 });
     io.observe(el);
     const onVis = () => setTabVisible(document.visibilityState === 'visible');
     document.addEventListener('visibilitychange', onVis);
@@ -86,64 +102,47 @@ const FeaturedProperties: React.FC = () => {
     };
   }, [items.length]);
 
-  useEffect(() => () => window.clearTimeout(exitTimer.current), []);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
-  const goTo = useCallback(
-    (target: number) => {
-      if (!canRotate || leaving) return;
-      const next = ((target % pageCount) + pageCount) % pageCount;
-      if (next === page) return;
-      if (reducedMotion) {
-        setPage(next);
-        return;
-      }
-      setLeaving(true);
-      exitTimer.current = window.setTimeout(
-        () => {
-          setPage(next);
-          setLeaving(false);
-        },
-        EXIT_MS + STAGGER_MS * (perPage - 1),
-      );
-    },
-    [canRotate, leaving, pageCount, page, reducedMotion, perPage],
-  );
-
-  const paused = userPaused || hovered || focused || !inView || !tabVisible || reducedMotion;
-
-  // Avance automático.
+  // Prepara (y precarga) el siguiente grupo mientras se muestra el actual.
   useEffect(() => {
-    if (!canRotate || paused || leaving) return;
-    const t = window.setTimeout(() => goTo(page + 1), AUTOPLAY_MS);
-    return () => window.clearTimeout(t);
-  }, [canRotate, paused, leaving, page, goTo]);
+    if (!canRotate || !slots.length) return;
+    upcoming.current = pickNext(items, slots.map((s) => s.current), slots.length);
+    upcoming.current.forEach((p) => {
+      if (p.imagenes?.[0]) new Image().src = p.imagenes[0];
+    });
+    // Solo cuando cambia el contenido en pantalla.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canRotate, items, slots.map((s) => s.current.id).join()]);
 
-  // Siempre se llenan las páginas completas (la última toma del principio).
-  const visible = useMemo(() => {
-    if (!items.length) return [];
-    const count = Math.min(perPage, items.length);
-    return Array.from({ length: count }, (_, i) => items[(page * perPage + i) % items.length]);
-  }, [items, page, perPage]);
+  const paused = hovered || !inView || !tabVisible;
 
-  // Precarga las fotos de la siguiente página para que entren sin parpadeo.
+  // Cambio automático: cada tarjeta se reemplaza en orden aleatorio, una tras otra.
   useEffect(() => {
-    if (!canRotate) return;
-    const nextPage = (page + 1) % pageCount;
-    for (let i = 0; i < perPage; i++) {
-      const src = items[(nextPage * perPage + i) % items.length]?.imagenes?.[0];
-      if (src) new Image().src = src;
-    }
-  }, [page, pageCount, perPage, items, canRotate]);
-
-  const onTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0].clientX;
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX.current === null) return;
-    const dx = e.changedTouches[0].clientX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(dx) > 50) goTo(page + (dx < 0 ? 1 : -1));
-  };
+    if (!canRotate || paused || !slots.length) return;
+    const tick = window.setTimeout(() => {
+      const next = upcoming.current.length === slots.length
+        ? upcoming.current
+        : pickNext(items, slots.map((s) => s.current), slots.length);
+      shuffle(slots.map((_, i) => i)).forEach((slotIndex, order) => {
+        const t = window.setTimeout(() => {
+          setSlots((prev) =>
+            prev.map((s, i) =>
+              i === slotIndex ? { current: next[slotIndex], previous: s.current, version: s.version + 1 } : s,
+            ),
+          );
+          const clear = window.setTimeout(() => {
+            setSlots((prev) => prev.map((s, i) => (i === slotIndex ? { ...s, previous: null } : s)));
+          }, FADE_MS + 50);
+          timers.current.push(clear);
+        }, order * STAGGER_MS);
+        timers.current.push(t);
+      });
+    }, INTERVAL_MS);
+    return () => window.clearTimeout(tick);
+    // Reinicia el ciclo cuando termina un cambio completo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canRotate, paused, slots.map((s) => s.version).join(), items]);
 
   if (loading) {
     return (
@@ -158,116 +157,56 @@ const FeaturedProperties: React.FC = () => {
     );
   }
 
-  const arrowClass =
-    'h-11 w-11 flex items-center justify-center rounded-full border border-neutral-200 bg-white text-primary-700 shadow-sm transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600 disabled:opacity-40 disabled:pointer-events-none';
-
   return (
     <section className="section bg-white">
       <div className="container-custom">
         <FadeInSection>
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-10">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10">
             <div>
               <h2 className="mb-2">Propiedades destacadas</h2>
               <p className="text-neutral-600 max-w-2xl">
                 Descubre nuestras propiedades más exclusivas seleccionadas por nuestros expertos inmobiliarios.
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              {canRotate && (
-                <>
-                  <button type="button" onClick={() => goTo(page - 1)} className={arrowClass} aria-label="Propiedades anteriores">
-                    <ChevronLeft className="h-5 w-5" />
-                  </button>
-                  <button type="button" onClick={() => goTo(page + 1)} className={arrowClass} aria-label="Siguientes propiedades">
-                    <ChevronRight className="h-5 w-5" />
-                  </button>
-                </>
-              )}
-              <Link
-                to="/propiedades"
-                className="ml-2 flex items-center text-primary-600 font-medium hover:text-primary-700 transition-all duration-200 hover:translate-x-1"
-              >
-                Ver todas
-                <ChevronRight className="h-5 w-5 ml-1" />
-              </Link>
-            </div>
+            <Link
+              to="/propiedades"
+              className="mt-4 md:mt-0 flex items-center text-primary-600 font-medium hover:text-primary-700 transition-all duration-200 hover:translate-x-1"
+            >
+              Ver todas las propiedades
+              <ChevronRight className="h-5 w-5 ml-1" />
+            </Link>
           </div>
         </FadeInSection>
 
         <FadeInSection>
           <div
-            ref={sectionRef}
-            role="region"
-            aria-roledescription="carrusel"
+            ref={regionRef}
             aria-label="Propiedades destacadas"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
-            onFocus={() => setFocused(true)}
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setFocused(false);
-            }}
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
           >
-            <div
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
-              aria-live={paused ? 'polite' : 'off'}
-            >
-              {visible.map((property, i) => (
+            {slots.map((slot, i) => (
+              // Ambas tarjetas ocupan la misma celda para que el cambio sea un fundido cruzado sin saltos.
+              <div key={i} className="grid grid-cols-1 min-w-0 h-full [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:min-w-0">
+                {slot.previous && (
+                  <div
+                    key={`out-${slot.version}`}
+                    className="property-card h-full nh-xfade-out pointer-events-none"
+                    aria-hidden="true"
+                    inert
+                  >
+                    <PropertyCard property={slot.previous} />
+                  </div>
+                )}
                 <div
-                  key={`${page}-${property.id}-${i}`}
-                  role="group"
-                  aria-roledescription="propiedad"
-                  aria-label={`${page * perPage + i + 1} de ${items.length}`}
-                  className={`property-card h-full ${leaving ? 'nh-card-out' : 'nh-card-in'}`}
-                  style={{ animationDelay: `${i * STAGGER_MS}ms` }}
+                  key={`in-${slot.version}`}
+                  className={`property-card h-full relative ${slot.version > 0 ? 'nh-xfade-in' : ''}`}
                 >
-                  <PropertyCard property={property} />
+                  <PropertyCard property={slot.current} />
                 </div>
-              ))}
-            </div>
-
-            {canRotate && (
-              <div className="mt-10 flex items-center justify-center gap-4">
-                <div className="flex items-center gap-2" role="tablist" aria-label="Elegir grupo de propiedades">
-                  {Array.from({ length: pageCount }, (_, i) => {
-                    const active = i === page;
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-label={`Grupo ${i + 1} de ${pageCount}`}
-                        onClick={() => goTo(i)}
-                        className={`relative h-2 rounded-full overflow-hidden transition-all duration-500 ease-out focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-600 ${
-                          active ? 'w-12 bg-primary-100' : 'w-2 bg-neutral-300 hover:bg-neutral-400'
-                        }`}
-                      >
-                        {active && (
-                          <span
-                            key={`${page}-${leaving}`}
-                            className="nh-progress absolute inset-0 origin-left rounded-full bg-primary-600"
-                            style={{
-                              animationDuration: `${AUTOPLAY_MS}ms`,
-                              animationPlayState: paused ? 'paused' : 'running',
-                            }}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUserPaused((v) => !v)}
-                  className="h-8 w-8 flex items-center justify-center rounded-full text-neutral-500 hover:text-primary-700 hover:bg-neutral-100 transition-colors focus-visible:outline-2 focus-visible:outline-primary-600"
-                  aria-label={userPaused ? 'Reanudar rotación' : 'Pausar rotación'}
-                >
-                  {userPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-                </button>
               </div>
-            )}
+            ))}
           </div>
         </FadeInSection>
       </div>
