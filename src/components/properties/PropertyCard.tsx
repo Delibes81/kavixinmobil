@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { MapPin, Bed, Bath, Car, Move, Tag } from 'lucide-react';
 import { Property } from '../../types';
 import LazyImage from '../ui/LazyImage';
+import { closedLabel } from '../../lib/propertyStatus';
 
 interface PropertyCardProps {
   property: Property;
@@ -11,6 +12,7 @@ interface PropertyCardProps {
 }
 
 const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = false }) => {
+  const closed = closedLabel(property);
   // Format price to Mexican Pesos
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('es-MX', {
@@ -42,6 +44,13 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = fals
             className="w-full h-full group-hover:scale-110 transition-transform duration-700"
           />
           <div className="absolute inset-0 bg-linear-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+          {closed && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-primary-900/45">
+              <span className="px-6 py-2 border-2 border-white/90 rounded-sm bg-primary-900/30 text-white text-sm font-semibold uppercase tracking-[0.3em] shadow-lg">
+                {closed}
+              </span>
+            </div>
+          )}
           <div className="absolute top-4 left-4 z-10 flex gap-2">
             <span className={`px-3 py-1 text-xs font-medium rounded-full text-white transform transition-all duration-300 group-hover:scale-105 ${
               property.operacion === 'venta' ? 'bg-primary-600' : 'bg-secondary-500'
@@ -68,7 +77,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = fals
           </Link>
           <div className="flex items-center ml-2">
             <Tag className="h-4 w-4 text-secondary-500 mr-1" />
-            <span className="font-bold text-primary-700">
+            <span className={`font-bold ${closed ? 'text-neutral-500' : 'text-primary-700'}`}>
               {formatPrice(property.precio)}
               {property.operacion === 'renta' && <span className="text-sm font-normal text-neutral-600">/mes</span>}
             </span>
