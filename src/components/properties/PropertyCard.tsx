@@ -4,14 +4,17 @@ import { MapPin, Bed, Bath, Car, Move, Tag } from 'lucide-react';
 import { Property } from '../../types';
 import LazyImage from '../ui/LazyImage';
 import { closedLabel } from '../../lib/propertyStatus';
+import { cardImage } from '../../lib/images';
 
 interface PropertyCardProps {
   property: Property;
   /** La foto principal ya está precargada (p. ej. en el carrusel del inicio). */
   eagerImage?: boolean;
+  /** Tarjeta visible al cargar la página: su foto se pide con prioridad. */
+  priority?: boolean;
 }
 
-const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = false }) => {
+const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = false, priority = false }) => {
   const closed = closedLabel(property);
   // Format price to Mexican Pesos
   const formatPrice = (price: number) => {
@@ -38,9 +41,10 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, eagerImage = fals
       <Link to={`/propiedades/${property.id}`} className="block">
         <div className="relative overflow-hidden h-64">
           <LazyImage
-            src={property.imagenes[0]}
+            src={cardImage(property.imagenes[0])}
             alt={property.titulo}
             eager={eagerImage}
+            priority={priority}
             className="w-full h-full group-hover:scale-110 transition-transform duration-700"
           />
           <div className="absolute inset-0 bg-linear-to-t from-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />

@@ -6,6 +6,7 @@ import FadeInSection from '../ui/FadeInSection';
 import LoadingSpinner from '../ui/LoadingSpinner';
 import { useProperties } from '../../hooks/useProperties';
 import type { Property } from '../../types';
+import { cardImage } from '../../lib/images';
 
 const INTERVAL_MS = 6000; // tiempo que se muestra cada grupo
 const STAGGER_MS = 260; // separación entre el cambio de una tarjeta y la siguiente
@@ -55,7 +56,7 @@ function shuffle<T>(arr: T[]): T[] {
 /** Descarga y decodifica las fotos antes de mostrarlas (máximo 4 s). */
 function preload(props: Property[]): Promise<void> {
   const loads = props.map((p) => {
-    const src = p.imagenes?.[0];
+    const src = cardImage(p.imagenes?.[0]);
     if (!src) return Promise.resolve();
     const img = new Image();
     img.src = src;
