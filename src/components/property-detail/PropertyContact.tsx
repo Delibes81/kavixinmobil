@@ -4,12 +4,16 @@ import { MessageCircle, Share2 } from 'lucide-react';
 interface PropertyContactProps {
   propertyTitle: string;
   propertyId: string;
+  /** "Vendido" o "Rentado" si la propiedad ya no está disponible. */
+  closed?: 'Vendido' | 'Rentado' | null;
 }
 
-const PropertyContact: React.FC<PropertyContactProps> = ({ propertyTitle, propertyId }) => {
+const PropertyContact: React.FC<PropertyContactProps> = ({ propertyTitle, propertyId, closed = null }) => {
   const handleContactClick = () => {
     const message = encodeURIComponent(
-      `Hola, estoy interesado en la propiedad "${propertyTitle}" (ID: ${propertyId}). ¿Podría obtener más información?`
+      closed
+        ? `Hola, vi la propiedad "${propertyTitle}" (ID: ${propertyId}), que ya fue ${closed === 'Vendido' ? 'vendida' : 'rentada'}. Busco algo similar, ¿me pueden ayudar?`
+        : `Hola, estoy interesado en la propiedad "${propertyTitle}" (ID: ${propertyId}). ¿Podría obtener más información?`
     );
     window.open(`https://wa.me/525544488414?text=${message}`, '_blank');
   };
@@ -24,9 +28,11 @@ const PropertyContact: React.FC<PropertyContactProps> = ({ propertyTitle, proper
 
   return (
     <div className="bg-white rounded-lg shadow-md p-6 mb-8">
-      <h3 className="text-xl font-semibold mb-4">¿Te interesa esta propiedad?</h3>
+      <h3 className="text-xl font-semibold mb-4">{closed ? '¿Buscas algo similar?' : '¿Te interesa esta propiedad?'}</h3>
       <p className="text-neutral-600 mb-6">
-        Nuestros asesores inmobiliarios están listos para atenderte y resolver todas tus dudas sobre esta propiedad.
+        {closed
+          ? 'Cuéntanos qué buscas y nuestros asesores te mostrarán opciones parecidas disponibles.'
+          : 'Nuestros asesores inmobiliarios están listos para atenderte y resolver todas tus dudas sobre esta propiedad.'}
       </p>
       
       <div className="flex flex-col sm:flex-row gap-4">

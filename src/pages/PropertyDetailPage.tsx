@@ -1,6 +1,7 @@
 import React from 'react';
 import { useParams, Link } from 'react-router';
-import { ArrowLeft, Home, Calendar, Tag } from 'lucide-react';
+import { ArrowLeft, Home, Calendar, Tag, BadgeCheck } from 'lucide-react';
+import { closedLabel } from '../lib/propertyStatus';
 import PropertyGallery from '../components/property-detail/PropertyGallery';
 import PropertyFeatures from '../components/property-detail/PropertyFeatures';
 import PropertyMap from '../components/property-detail/PropertyMap';
@@ -54,6 +55,8 @@ const PropertyDetailPage: React.FC = () => {
     return parts.join(', ');
   };
 
+  const closed = closedLabel(property);
+
   return (
     <div className="pt-20">
       <Seo {...propertyMeta(SITE_URL, property)} />
@@ -79,6 +82,11 @@ const PropertyDetailPage: React.FC = () => {
           
           <div className="flex flex-col md:flex-row justify-between">
             <div>
+              {closed && (
+                <span className="inline-block mb-3 px-3 py-1 rounded-sm bg-white text-primary-800 text-xs font-semibold uppercase tracking-[0.25em]">
+                  {closed}
+                </span>
+              )}
               <h1 className="text-white mb-2">{property.titulo}</h1>
               {property.id_interno && (
                 <p className="text-white/70 text-sm mb-2 flex items-center">
@@ -112,6 +120,23 @@ const PropertyDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Content */}
           <div className="lg:col-span-2">
+            {closed && (
+              <div className="mb-6 rounded-lg border border-primary-100 bg-primary-50 p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+                <BadgeCheck className="h-8 w-8 text-primary-600 shrink-0" />
+                <div className="flex-1">
+                  <p className="font-semibold text-primary-800">
+                    Esta propiedad ya fue {closed === 'Vendido' ? 'vendida' : 'rentada'} por Nova Hestia.
+                  </p>
+                  <p className="text-sm text-neutral-600">
+                    Te ayudamos a encontrar una opción similar en la misma zona.
+                  </p>
+                </div>
+                <Link to="/propiedades" className="btn btn-primary whitespace-nowrap">
+                  Ver disponibles
+                </Link>
+              </div>
+            )}
+
             {/* Property Gallery */}
             <PropertyGallery 
               images={property.imagenes} 
@@ -156,6 +181,7 @@ const PropertyDetailPage: React.FC = () => {
             <PropertyContact 
               propertyTitle={property.titulo} 
               propertyId={property.id} 
+              closed={closed}
             />
             
             {/* Agency Info */}

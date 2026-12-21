@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { Building2 } from 'lucide-react';
 import PropertySearchFilters from '../components/properties/PropertySearchFilters';
 import PropertyCard from '../components/properties/PropertyCard';
+import { availableFirst } from '../lib/propertyStatus';
 import FadeInSection from '../components/ui/FadeInSection';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import { useProperties } from '../hooks/useProperties';
@@ -68,7 +69,7 @@ const PropertiesPage: React.FC = () => {
         applyFilters(filtersFromUrl);
       } else {
         console.log('No URL filters, showing all properties');
-        setFilteredProperties(properties);
+        setFilteredProperties(applySorting(properties, sortBy));
       }
       setIsInitializing(false);
     }
@@ -139,7 +140,11 @@ const PropertiesPage: React.FC = () => {
     setIsInitializing(false);
   };
 
-  const applySorting = (propertiesToSort: Property[], sortOption: string): Property[] => {
+  // Las vendidas o rentadas siempre van al final.
+  const applySorting = (propertiesToSort: Property[], sortOption: string): Property[] =>
+    availableFirst(sortProperties(propertiesToSort, sortOption));
+
+  const sortProperties = (propertiesToSort: Property[], sortOption: string): Property[] => {
     const sorted = [...propertiesToSort];
     
     switch (sortOption) {
