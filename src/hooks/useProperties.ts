@@ -170,8 +170,10 @@ export const useProperties = () => {
         codigo_postal: item.codigo_postal || '',
         latitud: item.latitud || 0,
         longitud: item.longitud || 0,
-        imagenes: (item.imagenes || []).map((img: string) => 
-          img.includes('?') ? img : `${img}?auto=compress&cs=tinysrgb&w=800`
+        // Los parámetros de tamaño solo aplican a Pexels; en el Storage propio
+        // cambiarían la URL y la CDN no reutilizaría la caché.
+        imagenes: (item.imagenes || []).map((img: string) =>
+          img.includes('images.pexels.com') && !img.includes('?') ? `${img}?auto=compress&cs=tinysrgb&w=800` : img
         ),
         disponible: item.disponible ?? true,
         destacado: item.destacado || false,
